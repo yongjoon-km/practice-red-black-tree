@@ -33,16 +33,16 @@ void print_tree(struct Node* node, int height) {
     char* color_str;
     switch(node -> color) {
         case RED:
-            color_str = "RED";
+            color_str = "R";
             break;
         case BLACK:
-            color_str = "BLACK";
+            color_str = "B";
             break;
         default:
             color_str = "UNKNOWN_COLOR";
     }
 
-    printf("color: %s, value: %d, height: %d\n", color_str, node -> value, height);
+    printf("%s %d, height: %d\n", color_str, node -> value, height);
     print_tree(node -> left, height + 1);
     print_tree(node -> right, height + 1);
 }
@@ -55,15 +55,15 @@ void print_node(struct Node* node) {
     char* color_str;
     switch(node -> color) {
         case RED:
-            color_str = "RED";
+            color_str = "R";
             break;
         case BLACK:
-            color_str = "BLACK";
+            color_str = "B";
             break;
         default:
             color_str = "UNKNOWN_COLOR";
     }
-    printf("color: %s, value: %d\n", color_str, node -> value);
+    printf("%s %d\n", color_str, node -> value);
 }
 
 bool validate_rec(struct Node* node, int black_agg_cnt, int* black_total_cnt) {
@@ -149,108 +149,6 @@ struct Node* get_uncle(struct Node* node) {
     }
 }
 
-void ll_rotate(struct Node* node) {
-    struct Node* uncle = get_uncle(node);
-    struct Node* parent = node -> parent;
-    struct Node* gparent = parent -> parent;
-    struct Node* ggparent = gparent != NULL ? gparent -> parent : NULL;
-
-    link_left(gparent, parent -> right);
-    link_right(parent, gparent);
-
-    if (ggparent != NULL) {
-        if (ggparent -> right == gparent) {
-            link_right(ggparent, parent);
-        } else {
-            link_left(ggparent, parent);
-        }
-    } else {
-        parent -> parent = NULL;
-        root = parent;
-    }
-
-    gparent -> color = RED;
-    parent -> color = BLACK;
-}
-
-void rr_rotate(struct Node* node) {
-    struct Node* uncle = get_uncle(node);
-    struct Node* parent = node -> parent;
-    struct Node* gparent = parent -> parent;
-    struct Node* ggparent = gparent != NULL ? gparent -> parent : NULL;
-
-    link_right(gparent, parent -> left);
-    link_left(parent, gparent);
-
-    if (ggparent != NULL) {
-        if (ggparent -> right == gparent) {
-            link_right(ggparent, parent);
-        } else {
-            link_left(ggparent, parent);
-        }
-    } else {
-        parent -> parent = NULL;
-        root = parent;
-    }
-
-    gparent -> color = RED;
-    parent -> color = BLACK;
-}
-
-void balance_tree(struct Node* node) {
-    if (node == NULL || node -> color == BLACK) {
-        return;
-    }
-
-    if (node -> parent == NULL) {
-        node -> color = BLACK;
-        return;
-    }
-    struct Node* parent = node -> parent;
-    struct Node* gparent = parent -> parent;
-    struct Node* uncle = get_uncle(node);
-
-    if (parent -> color == RED) {
-        if (uncle != NULL && uncle -> color == RED) {
-            uncle -> color = BLACK;
-            parent -> color = BLACK;
-            gparent -> color = RED;
-            balance_tree(gparent);
-        } else if (uncle == NULL || uncle -> color == BLACK) {
-            if (gparent != NULL && gparent -> left == parent) { // L
-                if (parent -> left == node) { // L
-                    ll_rotate(node);
-                } else { // R
-                    link_left(gparent, node);
-                    link_right(parent, node -> left);
-                    link_left(node, parent);
-                    ll_rotate(parent);
-                }
-            } else if (gparent != NULL && gparent -> right == parent) { // R
-                if (parent -> left == node) { // L
-                    link_right(gparent, node);
-                    link_left(parent, node -> right);
-                    link_right(node, parent);
-                    rr_rotate(parent);
-                } else { // R
-                    rr_rotate(node);
-                }
-            }
-        }
-    }
-}
-
-void visualize() {
-    print_tree(root, 0);
-    printf("is valid tree: %d\n", validate(root));
-}
-
-void insert_node(struct Node* node) {
-    root = insert_new(root, node);
-    balance_tree(node);
-    visualize();
-}
-
 void left_rotate(struct Node* node) {
     if (node == NULL) {
         return;
@@ -300,6 +198,79 @@ void right_rotate(struct Node* node) {
     
     link_right(left_child, node);
 }
+
+void ll_rotate(struct Node* node) {
+    struct Node* uncle = get_uncle(node);
+    struct Node* parent = node -> parent;
+    struct Node* gparent = parent -> parent;
+
+    right_rotate(gparent);
+
+    gparent -> color = RED;
+    parent -> color = BLACK;
+}
+
+void rr_rotate(struct Node* node) {
+    struct Node* uncle = get_uncle(node);
+    struct Node* parent = node -> parent;
+    struct Node* gparent = parent -> parent;
+
+    left_rotate(gparent);
+
+    gparent -> color = RED;
+    parent -> color = BLACK;
+}
+
+void balance_tree(struct Node* node) {
+    if (node == NULL || node -> color == BLACK) {
+        return;
+    }
+
+    if (node -> parent == NULL) {
+        node -> color = BLACK;
+        return;
+    }
+    struct Node* parent = node -> parent;
+    struct Node* gparent = parent -> parent;
+    struct Node* uncle = get_uncle(node);
+
+    if (parent -> color == RED) {
+        if (uncle != NULL && uncle -> color == RED) {
+            uncle -> color = BLACK;
+            parent -> color = BLACK;
+            gparent -> color = RED;
+            balance_tree(gparent);
+        } else if (uncle == NULL || uncle -> color == BLACK) {
+            if (gparent != NULL && gparent -> left == parent) { // L
+                if (parent -> left == node) { // L
+                    ll_rotate(node);
+                } else { // R
+                    left_rotate(parent);
+                    ll_rotate(parent);
+                }
+            } else if (gparent != NULL && gparent -> right == parent) { // R
+                if (parent -> left == node) { // L
+                    right_rotate(parent);
+                    rr_rotate(parent);
+                } else { // R
+                    rr_rotate(node);
+                }
+            }
+        }
+    }
+}
+
+void visualize() {
+    print_tree(root, 0);
+    printf("is valid tree: %d\n", validate(root));
+}
+
+void insert_node(struct Node* node) {
+    root = insert_new(root, node);
+    balance_tree(node);
+    visualize();
+}
+
 
 struct Node* successor(struct Node* node) {
     struct Node* curr = node;
@@ -494,6 +465,16 @@ void delete_node_by_value(int value) {
 
 int main() {
     printf("hello world\n");
+    insert_node(create_node(RED, 30));
+    insert_node(create_node(RED, 40));
+    insert_node(create_node(RED, 50));
+    insert_node(create_node(RED, 20));
+    insert_node(create_node(RED, 10));
+    insert_node(create_node(RED, 45));
+    insert_node(create_node(RED, 47));
+    insert_node(create_node(RED, 70));
+    insert_node(create_node(RED, 65));
+    /*
     insert_node(create_node(RED, 60));
     insert_node(create_node(RED, 30));
     insert_node(create_node(RED, 90));
@@ -518,6 +499,7 @@ int main() {
     delete_node_by_value(60);
     delete_node_by_value(40);
     delete_node_by_value(30);
+    */
     visualize();
     return 0;
 }
