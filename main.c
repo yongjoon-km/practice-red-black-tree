@@ -1,505 +1,165 @@
-#include<stdio.h>
-#include<stdlib.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "rbtree.h"
 
-enum Color {
-    RED,
-    BLACK
+/* helper function to test implementation */
+#define offsetof(type, member) (size_t) &((type *) 0) -> member
+//#define container_of(ptr, type, member) (type *) ((char *)ptr - offsetof(type, member))
+#define container_of(ptr, type, member) ({			\
+	const typeof( ((type *)0)->member ) *__mptr = (ptr);	\
+	(type *)( (char *)__mptr - offsetof(type,member) );})
+
+/** int_node implementation for testing rbtree */
+struct int_node_meta {
+    struct rb_root root;
 };
 
-struct Node {
-    enum Color color;
-    int value;
-    struct Node* parent;
-    struct Node* left;
-    struct Node* right;
+struct int_node {
+    int val;
+    struct rb_node node;
 };
 
-static struct Node* root;
-
-struct Node* create_node(enum Color color, int value) {
-    struct Node* n = (struct Node*) malloc(sizeof(struct Node));
-
-    n -> color = color;
-    n -> value = value;
-
-    return n;
-}
-
-void print_tree(struct Node* node, int height) {
+void print_int_node(struct rb_node* node) {
     if (node == NULL) {
         printf("NULL\n");
         return;
     }
-    char* color_str;
-    switch(node -> color) {
-        case RED:
-            color_str = "R";
-            break;
-        case BLACK:
-            color_str = "B";
-            break;
-        default:
-            color_str = "UNKNOWN_COLOR";
-    }
-
-    printf("%s %d, height: %d\n", color_str, node -> value, height);
-    print_tree(node -> left, height + 1);
-    print_tree(node -> right, height + 1);
+    struct int_node* in = container_of(node, struct int_node, node);
+    printf("%s%d\n", rb_is_red(node) ? "R" : "B", in -> val);
 }
 
-void print_node(struct Node* node) {
+void write_int_node(FILE* fptr, struct rb_node* node) {
     if (node == NULL) {
-        printf("NULL\n");
+        fprintf(fptr, "NULL\n");
         return;
     }
-    char* color_str;
-    switch(node -> color) {
-        case RED:
-            color_str = "R";
-            break;
-        case BLACK:
-            color_str = "B";
-            break;
-        default:
-            color_str = "UNKNOWN_COLOR";
-    }
-    printf("%s %d\n", color_str, node -> value);
+    struct int_node* in = container_of(node, struct int_node, node);
+    fprintf(fptr, "%s%d\n", rb_is_red(node) ? "R" : "B", in -> val);
 }
 
-bool validate_rec(struct Node* node, int black_agg_cnt, int* black_total_cnt) {
-    if (node == NULL) {
-        if (*black_total_cnt == 0) {
-            *black_total_cnt = black_agg_cnt;
-        }
-        return black_agg_cnt == *black_total_cnt;
-    }
-    int new_black_agg_cnt = black_agg_cnt;
-    if (node -> color == BLACK) {
-        new_black_agg_cnt += 1;
-    }
-    if (node -> parent != NULL 
-        && node -> parent -> color == RED 
-        && node -> color == RED) {
-        printf("validate by red 2 times\n");
-        return false;
-    }
-    return 
-        validate_rec(node -> left, new_black_agg_cnt, black_total_cnt) 
-        && validate_rec(node -> right, new_black_agg_cnt, black_total_cnt);
-}
-
-bool validate(struct Node* root) {
-    if (root -> color != BLACK) {
-        return false;
-    }
-    int* temp = (int*) malloc(sizeof(int));
-    return validate_rec(root, 0, temp);
-}
-
-void link_left(struct Node* parent, struct Node* node) {
-    parent -> left = node;
+void print_int_node_tree(struct rb_node* node) {
+    print_int_node(node);
     if (node != NULL) {
-        node -> parent = parent;
+        print_int_node_tree(node -> rb_left);
+        print_int_node_tree(node -> rb_right);
     }
 }
 
-void link_right(struct Node* parent, struct Node* node) {
-    parent -> right = node;
+void write_int_node_tree(FILE* fptr, struct rb_node* node) {
+    write_int_node(fptr, node);
     if (node != NULL) {
-        node -> parent = parent;
+        write_int_node_tree(fptr, node -> rb_left);
+        write_int_node_tree(fptr, node -> rb_right);
     }
 }
 
-struct Node* insert_new(struct Node* root, struct Node* node) {
-    if (root == NULL) {
-        return node;
+struct rb_node* search(struct rb_root* root, int val) {
+    if (root == NULL || root -> node == NULL) {
+        return NULL;
     }
-    struct Node** curr = &root;
+    struct rb_node* node = root -> node;
 
-    struct Node* prev;
-    while (*curr != NULL) {
-        prev = *curr;
-        if ((*curr) -> value > node -> value) {
-            curr = &((*curr) -> left);
+    while (node != NULL) {
+        struct int_node* in = container_of(node, struct int_node, node);
+        if (in -> val == val) {
+            return node;
+        } else if (in -> val > val) {
+            node = node -> rb_left;
         } else {
-            curr = &((*curr) -> right);
+            node = node -> rb_right;
         }
     }
-    *curr = node;
-    node -> parent = prev;
-
-    return root;
-}
-
-struct Node* get_uncle(struct Node* node) {
-    if (node == NULL) {
-        return NULL;
-    }
-    if (node -> parent == NULL) {
-        return NULL;
-    }
-    if (node -> parent -> parent == NULL) {
-        return NULL;
-    }
-    if (node -> parent -> parent -> left != node -> parent) {
-        return node -> parent -> parent -> left;
-    }
-    if (node -> parent -> parent -> right != node -> parent) {
-        return node -> parent -> parent -> right;
-    }
-}
-
-void left_rotate(struct Node* node) {
-    if (node == NULL) {
-        return;
-    }
-
-    struct Node* right_child = node -> right;
-    if (right_child == NULL) {
-        return;
-    }
-
-    struct Node* parent = node -> parent;
-    link_right(node, right_child -> left);
-
-    if (parent == NULL) {
-        root = right_child;
-        right_child -> parent = NULL;
-    } else if (parent -> right == node) {
-        link_right(parent, right_child);
-    } else {
-        link_left(parent, right_child);
-    }
-
-    link_left(right_child, node);
-}
-
-void right_rotate(struct Node* node) {
-    if (node == NULL) {
-        return;
-    }
-
-    struct Node* left_child = node -> left;
-    if (left_child == NULL) {
-        return;
-    }
-
-    struct Node* parent = node -> parent;
-    link_left(node, left_child -> right);
-
-    if (parent == NULL) {
-        root = left_child;
-        left_child -> parent = NULL;
-    } else if (parent -> right == node) {
-        link_right(parent, left_child);
-    } else {
-        link_left(parent, left_child);
-    }
-    
-    link_right(left_child, node);
-}
-
-void ll_rotate(struct Node* node) {
-    struct Node* uncle = get_uncle(node);
-    struct Node* parent = node -> parent;
-    struct Node* gparent = parent -> parent;
-
-    right_rotate(gparent);
-
-    gparent -> color = RED;
-    parent -> color = BLACK;
-}
-
-void rr_rotate(struct Node* node) {
-    struct Node* uncle = get_uncle(node);
-    struct Node* parent = node -> parent;
-    struct Node* gparent = parent -> parent;
-
-    left_rotate(gparent);
-
-    gparent -> color = RED;
-    parent -> color = BLACK;
-}
-
-void balance_tree(struct Node* node) {
-    if (node == NULL || node -> color == BLACK) {
-        return;
-    }
-
-    if (node -> parent == NULL) {
-        node -> color = BLACK;
-        return;
-    }
-    struct Node* parent = node -> parent;
-    struct Node* gparent = parent -> parent;
-    struct Node* uncle = get_uncle(node);
-
-    if (parent -> color == RED) {
-        if (uncle != NULL && uncle -> color == RED) {
-            uncle -> color = BLACK;
-            parent -> color = BLACK;
-            gparent -> color = RED;
-            balance_tree(gparent);
-        } else if (uncle == NULL || uncle -> color == BLACK) {
-            if (gparent != NULL && gparent -> left == parent) { // L
-                if (parent -> left == node) { // L
-                    ll_rotate(node);
-                } else { // R
-                    left_rotate(parent);
-                    ll_rotate(parent);
-                }
-            } else if (gparent != NULL && gparent -> right == parent) { // R
-                if (parent -> left == node) { // L
-                    right_rotate(parent);
-                    rr_rotate(parent);
-                } else { // R
-                    rr_rotate(node);
-                }
-            }
-        }
-    }
-}
-
-void visualize() {
-    print_tree(root, 0);
-    printf("is valid tree: %d\n", validate(root));
-}
-
-void insert_node(struct Node* node) {
-    root = insert_new(root, node);
-    balance_tree(node);
-    visualize();
-}
-
-
-struct Node* successor(struct Node* node) {
-    struct Node* curr = node;
-    while (curr -> left != NULL) {
-        curr = curr -> left;
-    }
-    return curr;
-}
-
-struct Node* get_bst_replace(struct Node* node) {
-    if (node -> right != NULL && node -> left != NULL) {
-        return successor(node -> right);
-    }
-
-    if (node -> right == NULL && node -> left == NULL) {
-        return NULL;
-    }
-
-    // In red black tree, we can assure the child is single node here.
-    if (node -> right != NULL) {
-        return node -> right;
-    } else {
-        return node -> left;
-    }
-}
-
-struct Node* search(int value) {
-    struct Node* curr = root;
-
-    while (curr != NULL) {
-        if (curr -> value == value) {
-            return curr;
-        }
-        if (curr -> value > value) {
-            curr = curr -> left;
-        } else if (curr -> value < value) {
-            curr = curr -> right;
-        }
-    }
-
     return NULL;
 }
 
-struct Node* sibling(struct Node* node) {
-    struct Node* p = node -> parent;
+void create_new_int_node(int val, struct int_node_meta* meta) {
+    struct rb_root* root = &meta -> root;
 
-    if (p == NULL) {
-        return NULL;
-    }
+    struct int_node* in = (struct int_node*) malloc(sizeof(struct int_node));
+    in -> val = val;
 
-    if (p -> right == node) {
-        return p -> left;
-    } else {
-        return p -> right;
-    }
-}
+    // TODO: link new node by standard bst insertion
+    struct rb_node** link = NULL;
+    struct rb_node* parent = NULL;
 
-void fix_double_black(struct Node* x) {
-    if (x == root) {
-        return;
-    }
-
-    if (x -> color == RED) {
-        x -> color = BLACK;
-        return;
-    }
-
-    struct Node* p = x -> parent;
-    struct Node* s = sibling(x);
-
-    if (s == NULL) {
-        fix_double_black(p);
-    } else {
-        if (s -> color == RED) {
-            if (p -> right == s) {
-                // Right case
-                left_rotate(p);
-            } else {
-                // Left case
-                right_rotate(p);
-            }
-            p -> color = !(p -> color);
-            s -> color = !(s -> color);
-            fix_double_black(p);
+    struct rb_node* curr = root -> node;
+    struct int_node* tmp;
+    while (curr != NULL) {
+        tmp = container_of(curr, struct int_node, node);
+        parent = curr;
+        if (tmp -> val >= val) {
+            link = &curr -> rb_left;
+            curr = curr -> rb_left;
         } else {
-            if (
-                (s -> right == NULL && s -> left == NULL)
-                || ((s -> right && s -> right -> color == BLACK)
-                && (s -> left && s -> left -> color == BLACK))
-            ) {
-                // sibling has two black children
-                s -> color = RED;
-                fix_double_black(p);
-            } else if (s -> right && s -> right -> color == RED) {
-                if (p -> right == s) {
-                    // RR case
-                    s -> right -> color = s -> color;
-                    s -> color = p -> color;
-                    left_rotate(p);
-                } else {
-                    // LR case
-                    s -> right -> color = p -> color;
-                    left_rotate(s);
-                    right_rotate(p);
-                }
-                p -> color = BLACK;
-            } else if (s -> left && s -> left -> color == RED) {
-                if (p -> left == s) {
-                    // LL case
-                    s -> left -> color = s -> color;
-                    s -> color = p -> color;
-                    right_rotate(p);
-                } else {
-                    // RL case
-                    s -> left -> color = p -> color;
-                    right_rotate(s);
-                    left_rotate(p);
-                }
-                p -> color = BLACK;
-            }
+            link = &curr -> rb_right;
+            curr = curr -> rb_right;
         }
     }
-}
-
-void delete_node(struct Node* v) {
-    struct Node* u = get_bst_replace(v);
-    struct Node* p = v -> parent;
-
-    // when v is leaf
-    if (u == NULL) {
-        // if v is root
-        if (root == v) {
-            root = NULL;
+    if (parent) {
+        if (&parent -> rb_left == link) {
+            parent -> rb_left = &in -> node;
         } else {
-            if (v -> color == BLACK) {
-                fix_double_black(v);
-            } else {
-                // TODO: ?
-                // v is red and it is leaf. What should I do more here?
-            }
-
-            if (p -> right == v) {
-                p -> right = NULL;
-            } else {
-                p -> left = NULL;
-            }
+            parent -> rb_right = &in -> node;
         }
-
-        return;
+        rb_set_parent_color(&in -> node, parent, RB_RED);
     }
 
-    // when v has one child
-    if (v -> right == NULL || v -> left == NULL) {
-        if (v == root) {
-            v -> value = u -> value;
-            v -> left = NULL;
-            v -> right = NULL;
-        } else {
-            if (p -> right == v) {
-                p -> right = u;
-            } else if (p -> left == v) {
-                p -> left = u;
-            }
-            u -> parent = p;
-
-            if (v -> color == BLACK && u -> color == BLACK) {
-                fix_double_black(u);
-            } else {
-                u -> color = BLACK;
-            }
-        }
-        return;
-    }
-
-    // when v has two child
-    if (v -> right != NULL && v -> left != NULL) {
-        int temp = v -> value;
-        v -> value = u -> value;
-        u -> value = temp;
-        delete_node(u);
-    }
+    // perform rb tree insertion balancing
+    rb_insert(&in -> node, root);
 }
 
-
-void delete_node_by_value(int value) {
-    struct Node* v = search(value);
-    if (v == NULL) {
-        return;
-    }
-    delete_node(v);
-}
-
-int main() {
+int main(int argc, char* argv[]) {
     printf("hello world\n");
-    insert_node(create_node(RED, 30));
-    insert_node(create_node(RED, 40));
-    insert_node(create_node(RED, 50));
-    insert_node(create_node(RED, 20));
-    insert_node(create_node(RED, 10));
-    insert_node(create_node(RED, 45));
-    insert_node(create_node(RED, 47));
-    insert_node(create_node(RED, 70));
-    insert_node(create_node(RED, 65));
-    /*
-    insert_node(create_node(RED, 60));
-    insert_node(create_node(RED, 30));
-    insert_node(create_node(RED, 90));
-    insert_node(create_node(RED, 15));
-    insert_node(create_node(RED, 45));
-    insert_node(create_node(RED, 75));
-    insert_node(create_node(RED, 105));
-    insert_node(create_node(RED, 10));
-    insert_node(create_node(RED, 20));
-    insert_node(create_node(RED, 40));
-    insert_node(create_node(RED, 50));
-    insert_node(create_node(RED, 70));
-    insert_node(create_node(RED, 80));
-    insert_node(create_node(RED, 100));
-    insert_node(create_node(RED, 110));
-    delete_node_by_value(10);
-    delete_node_by_value(20);
-    delete_node_by_value(15);
-    delete_node_by_value(110);
-    delete_node_by_value(100);
-    delete_node_by_value(105);
-    delete_node_by_value(60);
-    delete_node_by_value(40);
-    delete_node_by_value(30);
-    */
-    visualize();
+
+    struct int_node_meta im = {{NULL}};
+
+    char* file_num = argv[1];
+    char input_file[100];
+    char output_file[100];
+    char actual_file[100];
+    sprintf(input_file, "sample/%s.input", file_num);
+    sprintf(output_file, "sample/%s.output", file_num);
+    sprintf(actual_file, "sample/%s.actual", file_num);
+
+    FILE *fptr = fopen(input_file, "r");
+
+    if (fptr == NULL) {
+        printf("sample file %s not found\n", file_num);
+        return -1;
+    }
+
+    char instruction;
+    int value;
+
+    while (fscanf(fptr, "%c%d\n", &instruction, &value) == 2) {
+        switch(instruction) {
+            case 'I':
+                create_new_int_node(value, &im);
+            break;
+            case 'D':
+                rb_erase(search(&im.root, value), &im.root);
+            break;
+            default:
+            break;
+        }
+    }
+    fclose(fptr);
+
+    // 1. store output tree inorder representation to the file and call diff (file == file)
+    fptr = fopen(actual_file, "w");
+    write_int_node_tree(fptr, im.root.node);
+    fclose(fptr);
+
+    char command[100];
+    sprintf(command, "diff %s %s", output_file, actual_file);
+
+    int status = system(command);
+
+    if (status == 0) {
+        printf("The tree is created correctly\n");
+    } else {
+        printf("Something wrong in your tree\n");
+    }
+
     return 0;
 }
